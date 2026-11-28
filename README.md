@@ -179,10 +179,15 @@ async function startListening() {
 
 ## 发布到 GitHub Pages
 
+> **前置条件：仓库必须是 Public。**
+> 免费账号的**私有**仓库不支持 Pages，开了也是 404。
+> 改法：仓库 Settings → General → 拉到最底 Danger Zone → Change repository visibility → Make public。
+
 推送后，在仓库 **Settings → Pages → Source** 选择 **GitHub Actions**，等 workflow 跑完就能拿到地址：
 
 ```
-https://<你的用户名>.github.io/ai-knowledge-card/
+https://<你的用户名>.github.io/ai-knowledge-card/          ← 直接进演示
+https://<你的用户名>.github.io/ai-knowledge-card/guide.html ← 发人的分享页
 ```
 
 仓库里已经带好了 `.github/workflows/pages.yml`，不用额外配置。

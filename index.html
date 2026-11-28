@@ -1693,6 +1693,9 @@ const transcriptEl = $('transcript');
 function showCard() {
   appState = 'card';
 
+  /* 卡片右上角的时间戳，每次生成都取当前时间 */
+  $('cardTime').textContent = nowHM();
+
   zoneResult.classList.add('show');
   scrollEl.scrollTop = 0;
   $('resetBtn').classList.add('show');
@@ -1705,7 +1708,7 @@ function showCard() {
 
   /* 5.2 逐字打印转写原文 */
   transcriptEl.textContent = '';
-  typewriter(transcriptEl, TRANSCRIPT, 30, () => {
+  typewriter(transcriptEl, TRANSCRIPT, 22, () => {
     /* 打印完 → 主体撑开并升起 → 控制区 → 资料区，依次错开淡入 */
     expandCardBody();
     setTimeout(() => controls.classList.add('go'), 300);
@@ -1716,21 +1719,31 @@ function showCard() {
   renderAll(false);
 }
 
-/* 逐字打印：每个字间隔 base + 随机抖动，模仿真实打字节奏 */
+/* 逐字打印：每个字间隔 base + 随机抖动，模仿真实打字节奏
+   —— 带一个 6 秒兜底：万一标签页被浏览器节流（后台标签 / 省电模式），
+      setTimeout 会变慢，这里保证一定收尾，不会卡在半句话。 */
 function typewriter(el, text, base, done) {
   el.classList.add('typing');
   let i = 0;
+  let finished = false;
+
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    el.textContent = text;
+    el.classList.remove('typing');
+    done && done();
+  };
+
+  setTimeout(finish, 6000);
 
   (function tick() {
-    if (i >= text.length) {
-      el.classList.remove('typing');
-      done && done();
-      return;
-    }
+    if (finished) return;
+    if (i >= text.length) { finish(); return; }
     el.textContent += text[i++];
     /* 标点处稍作停顿，读起来更像句子 */
     const ch = text[i - 1];
-    const pause = /[，。、；]/.test(ch) ? 170 : base + Math.random() * 45;
+    const pause = /[，。、；]/.test(ch) ? 120 : base + Math.random() * 40;
     setTimeout(tick, pause);
   })();
 }
@@ -2068,9 +2081,6 @@ $('resetBtn').addEventListener('click', () => {
 /* ---------------------------------------------------------------------------
    §9 演示辅助
    --------------------------------------------------------------------------- */
-
-/* 卡片时间戳 */
-$('cardTime').textContent = nowHM();
 
 /* 页面载入后轻点一下涟漪，提示"这里可以点" */
 window.addEventListener('load', () => {

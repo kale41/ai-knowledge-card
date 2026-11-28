@@ -1,0 +1,2090 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+<meta name="theme-color" content="#F7F5EF" />
+<title>拾知 · AI 知识卡片（交互演示）</title>
+
+<style>
+/* ==========================================================================
+   0. 设计变量（Design Tokens）
+   统一在这里改色 / 改圆角 / 改缓动，后面所有地方只引用变量，方便团队换肤。
+   配色：莫兰迪灰绿 + 奶油底，低饱和、低对比，营造呼吸感。
+   ========================================================================== */
+:root {
+  /* —— 颜色 —— */
+  --cream:        #F7F5EF;   /* 页面底色：奶油 */
+  --cream-2:      #FCFBF7;   /* 卡片表面：更亮一点 */
+  --sage:         #7E9384;   /* 主色：灰绿 */
+  --sage-deep:    #5C7264;   /* 主色深：用于文字/按压态 */
+  --sage-soft:    #B9C6B8;   /* 主色浅：用于描边、涟漪 */
+  --sage-mist:    #E4EAE1;   /* 主色极浅：用于滑块轨道、标签底 */
+  --ink:          #2B312C;   /* 主文字 */
+  --ink-2:        #4B534C;   /* 次文字 */
+  --muted:        #8C948C;   /* 弱文字 */
+  --line:         rgba(43, 49, 44, .085); /* 极细分割线 */
+
+  /* —— 阴影：多层叠加，避免"一块灰" —— */
+  --shadow-card: 0 20px 48px -24px rgba(58, 74, 62, .38),
+                 0 2px 10px -6px rgba(58, 74, 62, .16);
+  --shadow-mic:  0 18px 34px -14px rgba(78, 100, 85, .55),
+                 0 4px 10px -4px rgba(78, 100, 85, .25);
+
+  /* —— 动效曲线 —— */
+  --spring:  cubic-bezier(.22, 1, .36, 1);      /* 通用"弹性缓动"，末段会柔和收回 */
+  --ease:    cubic-bezier(.4, 0, .2, 1);        /* 标准缓动，用于颜色/透明度 */
+
+  --radius-card: 26px;
+}
+
+/* ==========================================================================
+   1. 基础重置
+   ========================================================================== */
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC",
+               "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  color: var(--ink);
+  background:
+    radial-gradient(120% 80% at 12% 0%,  #EFF2EA 0%, transparent 55%),
+    radial-gradient(100% 70% at 92% 100%, #F2EEE4 0%, transparent 55%),
+    #EEECE5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  /* 桌面端预览时禁止选中文字，避免拖拽滑块时选到文案 */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 背景里两团缓慢呼吸的光晕，给"呼吸感"打底 */
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  border-radius: 50%;
+  filter: blur(70px);
+  opacity: .55;
+  pointer-events: none;
+  z-index: 0;
+}
+body::before {
+  width: 460px; height: 460px;
+  left: -140px; top: -120px;
+  background: radial-gradient(circle, #CFDCCB, transparent 68%);
+  animation: blobFloat 16s ease-in-out infinite alternate;
+}
+body::after {
+  width: 520px; height: 520px;
+  right: -180px; bottom: -160px;
+  background: radial-gradient(circle, #E8DFCB, transparent 68%);
+  animation: blobFloat 20s ease-in-out infinite alternate-reverse;
+}
+@keyframes blobFloat {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to   { transform: translate3d(24px, 18px, 0) scale(1.08); }
+}
+
+/* ==========================================================================
+   2. 手机外框（桌面预览用；手机端自动铺满全屏）
+   ========================================================================== */
+.device {
+  position: relative;
+  width: min(392px, 100vw);
+  height: min(844px, 100dvh);
+  background: var(--cream-2);
+  border-radius: 46px;
+  overflow: hidden;
+  z-index: 1;
+  /* 用 box-shadow 模拟手机中框：内白边 + 一圈深色外框 + 环境投影 */
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, .7) inset,
+    0 0 0 9px #EAE7DE,
+    0 0 0 10px rgba(43, 49, 44, .06),
+    0 44px 90px -34px rgba(44, 56, 47, .55);
+}
+
+@media (max-width: 520px) {
+  .device {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  body::before, body::after { display: none; }
+}
+
+/* 屏幕内容容器：全部内容都在这里纵向排布 */
+.screen {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: linear-gradient(180deg, #FBFAF5 0%, #F7F5EF 46%, #F4F2EB 100%);
+}
+
+/* ==========================================================================
+   3. 顶栏
+   ========================================================================== */
+.appbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(14px + env(safe-area-inset-top)) 22px 6px;
+  z-index: 20;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  color: var(--ink);
+}
+/* 品牌小方块：用渐变 + 内嵌小卡片线条，纯 CSS，不依赖图片 */
+.brand-mark {
+  width: 22px; height: 22px;
+  border-radius: 7px;
+  background: linear-gradient(145deg, #8FA394, #6B8274);
+  box-shadow: 0 4px 10px -4px rgba(95, 116, 102, .8);
+  position: relative;
+}
+.brand-mark::after {
+  content: "";
+  position: absolute;
+  left: 6px; right: 6px; top: 8px;
+  height: 1.6px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, .85);
+  box-shadow: 0 4.5px 0 rgba(255, 255, 255, .55);
+}
+
+/* 「重录」按钮：只在卡片态出现 */
+.reset-btn {
+  border: 0;
+  background: rgba(126, 147, 132, .1);
+  color: var(--sage-deep);
+  font-size: 12.5px;
+  font-family: inherit;
+  padding: 7px 13px;
+  border-radius: 99px;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-4px) scale(.94);
+  pointer-events: none;
+  transition: opacity .35s var(--ease), transform .45s var(--spring), background .2s;
+}
+.reset-btn.show {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.reset-btn:active { background: rgba(126, 147, 132, .2); transform: scale(.95); }
+
+/* ==========================================================================
+   4. 滚动区 & 三个"舞台"
+   ========================================================================== */
+.scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding: 0 22px calc(34px + env(safe-area-inset-bottom));
+  position: relative;
+}
+.scroll::-webkit-scrollbar { display: none; }
+
+/* ---------- 4.1 录音区 ---------- */
+.zone-record {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 34px;
+  padding-bottom: 28px;
+  transition: opacity .45s var(--ease), transform .55s var(--spring), filter .45s var(--ease);
+}
+/* 进入解析态时，整个录音区向下缩小淡出 */
+.zone-record.is-leaving {
+  opacity: 0;
+  transform: scale(.94) translateY(-14px);
+  filter: blur(6px);
+  pointer-events: none;
+}
+/* 淡出结束后彻底移出布局，否则它会占满一屏，把卡片挤到屏幕外面
+   —— 这一步很关键：只做 opacity:0 是不够的，元素仍然占位。 */
+.zone-record.is-gone { display: none; }
+
+/* 麦克风上方的两套文字，用 grid 叠在同一个格子里做交叉淡入淡出
+   —— 好处：切换时不会有高度跳动 */
+.record-top,
+.record-bottom {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  width: 100%;
+  /* 文字层压在涟漪上面，涟漪划过时不会盖住标题 */
+  position: relative;
+  z-index: 3;
+}
+.record-top > * ,
+.record-bottom > * { grid-area: 1 / 1; }
+/* 给下方留一块固定高度：待机时提示语垂直居中，聆听时波形面板也在同一块区域，
+   两块内容高度接近，切换时就不会有上下跳动 */
+.record-bottom { min-height: 104px; }
+
+.idle-copy { transition: opacity .4s var(--ease), transform .5s var(--spring); }
+.eyebrow {
+  margin: 0 0 14px;
+  font-size: 11.5px;
+  letter-spacing: .3em;
+  color: var(--sage);
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.big-title {
+  margin: 0;
+  font-size: 25px;
+  line-height: 1.55;
+  font-weight: 600;
+  letter-spacing: .01em;
+  color: var(--ink);
+}
+.big-title span { color: var(--sage); }
+
+/* 聆听态文案 */
+.listen-copy {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity .45s var(--ease) .06s, transform .55s var(--spring) .06s;
+  pointer-events: none;
+}
+.listen-label {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: .04em;
+}
+/* 三个点依次闪烁，模拟"正在听"的呼吸节奏 */
+.dots { display: inline-flex; gap: 3px; margin-left: 2px; vertical-align: 1px; }
+.dots i {
+  width: 3.5px; height: 3.5px; border-radius: 50%;
+  background: var(--sage);
+  animation: dotPulse 1.3s ease-in-out infinite;
+}
+.dots i:nth-child(2) { animation-delay: .18s; }
+.dots i:nth-child(3) { animation-delay: .36s; }
+@keyframes dotPulse {
+  0%, 60%, 100% { opacity: .25; transform: translateY(0); }
+  30%           { opacity: 1;   transform: translateY(-3px); }
+}
+
+/* 处于聆听态时，替换文案 */
+.zone-record.is-listening .idle-copy   { opacity: 0; transform: translateY(-12px); pointer-events: none; }
+.zone-record.is-listening .listen-copy { opacity: 1; transform: none; pointer-events: auto; }
+
+/* ---------- 4.2 麦克风按钮 ---------- */
+.mic-wrap {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+/* 涟漪容器：和按钮同尺寸，涟漪从按钮边缘往外扩 */
+.ripple-host {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+/* 每一条声波涟漪都是动态创建的 <span class="ripple">
+   —— 由 JS 在点击/聆听期间不断生成，动画结束自动移除 DOM */
+.ripple {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--sage-soft);
+  opacity: 0;
+  animation: rippleOut 1.65s cubic-bezier(.16, .7, .3, 1) forwards;
+}
+@keyframes rippleOut {
+  0%   { transform: scale(.84); opacity: .55; border-width: 2px; }
+  55%  { opacity: .22; }
+  100% { transform: scale(1.5); opacity: 0; border-width: .5px; }
+}
+
+.mic {
+  position: relative;
+  width: 108px; height: 108px;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(150deg, #93A796 0%, #7E9384 46%, #6C8172 100%);
+  box-shadow: var(--shadow-mic);
+  transition: transform .42s var(--spring), box-shadow .42s var(--ease), background .4s var(--ease);
+  z-index: 2;
+  /* 给按钮一点"凸起"感：内高光 + 内阴影 */
+  outline: none;
+}
+.mic::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .45),
+              inset 0 -10px 18px -10px rgba(0, 0, 0, .28);
+  pointer-events: none;
+}
+.mic svg { width: 40px; height: 40px; transition: transform .4s var(--spring); }
+
+/* 待机时的"呼吸光环"：暗示这里可以点 */
+.mic-wrap::before {
+  content: "";
+  position: absolute;
+  inset: -18px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(126, 147, 132, .22), transparent 66%);
+  animation: breathe 3.6s ease-in-out infinite;
+  transition: opacity .4s;
+  pointer-events: none;
+}
+@keyframes breathe {
+  0%, 100% { transform: scale(.9);  opacity: .45; }
+  50%      { transform: scale(1.12); opacity: .95; }
+}
+
+/* 按下：整体缩小一点点，像真的被按下去 */
+.mic:active { transform: scale(.93); box-shadow: 0 8px 18px -10px rgba(78, 100, 85, .8); }
+
+/* 聆听中：按钮变成"停止"红绿之间的深色，缩小一点，光环呼吸加快 */
+.mic.is-listening {
+  transform: scale(.86);
+  background: linear-gradient(150deg, #6E8474 0%, #5C7264 60%, #4E6255 100%);
+  box-shadow: 0 10px 26px -12px rgba(60, 78, 66, .75);
+}
+.mic.is-listening svg { transform: scale(.8); }
+.mic-wrap.is-listening::before { animation-duration: 1.4s; opacity: .8; }
+
+/* ---------- 4.3 底部提示 / 波形 ---------- */
+.hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  letter-spacing: .02em;
+  line-height: 1.7;
+  transition: opacity .4s var(--ease), transform .5s var(--spring);
+}
+
+.listen-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity .45s var(--ease) .1s, transform .55s var(--spring) .1s;
+  pointer-events: none;
+}
+.zone-record.is-listening .hint { opacity: 0; transform: translateY(10px); pointer-events: none; }
+.zone-record.is-listening .listen-panel { opacity: 1; transform: none; pointer-events: auto; }
+
+/* 波形：一根根竖条用 scaleY 上下跳。
+   用 transform 而不是 height 动画，是因为 transform 走 GPU 合成，60fps 更稳。 */
+.wave {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+}
+.wave i {
+  display: block;
+  width: 3.5px;
+  height: 28px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, var(--sage), var(--sage-deep));
+  transform: scaleY(.12);
+  transform-origin: center;
+  animation: waveBar var(--dur, .8s) ease-in-out infinite alternate;
+  animation-delay: var(--delay, 0s);
+  opacity: .9;
+}
+@keyframes waveBar {
+  from { transform: scaleY(.12); }
+  to   { transform: scaleY(var(--peak, .75)); }
+}
+
+.timer {
+  margin: 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .16em;
+  color: var(--sage-deep);
+  font-weight: 500;
+  opacity: .8;
+}
+
+/* 「说完了」按钮 */
+.done-btn {
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: .06em;
+  color: var(--sage-deep);
+  background: rgba(126, 147, 132, .16);
+  border: 1px solid rgba(126, 147, 132, .3);
+  border-radius: 99px;
+  padding: 11px 30px;
+  cursor: pointer;
+  transition: transform .3s var(--spring), background .22s var(--ease);
+}
+.done-btn:active { transform: scale(.95); background: rgba(126, 147, 132, .28); }
+
+/* ==========================================================================
+   5. 解析 Loading 遮罩
+   纯 CSS 画：三层虚线环反向旋转 + 中心光核 + 一颗绕行的小点
+   ========================================================================== */
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 34px;
+  background: linear-gradient(180deg, rgba(251, 250, 245, .82), rgba(247, 245, 239, .96));
+  backdrop-filter: blur(14px) saturate(120%);
+  -webkit-backdrop-filter: blur(14px) saturate(120%);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .42s var(--ease), visibility 0s linear .42s;
+}
+.overlay.show {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity .42s var(--ease), visibility 0s;
+}
+
+.neuron {
+  position: relative;
+  width: 128px;
+  height: 128px;
+  display: grid;
+  place-items: center;
+  /* 建独立层叠上下文，让下面的柔光可以安全地放在最底层 */
+  isolation: isolate;
+}
+/* 中心一团缓慢呼吸的柔光，像"算力在烧" */
+.neuron::after {
+  content: "";
+  position: absolute;
+  inset: -34px;
+  border-radius: 50%;
+  z-index: -1;
+  background: radial-gradient(circle, rgba(126, 147, 132, .2), transparent 62%);
+  animation: corePulse 3.2s ease-in-out infinite;
+}
+/* 三层虚线环：不同方向、不同速度，形成"神经网络在活动"的复杂感
+   注意：这里的选择器必须写成 .neuron .ring-1 这种两级形式，
+   否则优先级会输给上面的 `.neuron .ring`，border-color 被重置成透明，圆环就看不见了。 */
+.neuron .ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 1.5px solid transparent;
+}
+.neuron .ring-1 {
+  inset: 0;
+  border-top-color: var(--sage);
+  border-right-color: rgba(126, 147, 132, .28);
+  animation: spin 1.5s linear infinite;
+}
+.neuron .ring-2 {
+  inset: 17px;
+  border-bottom-color: var(--sage-soft);
+  border-left-color: rgba(126, 147, 132, .22);
+  animation: spin 2.4s linear infinite reverse;
+}
+.neuron .ring-3 {
+  inset: 34px;
+  border-top-color: rgba(92, 114, 100, .5);
+  border-right-color: rgba(92, 114, 100, .16);
+  animation: spin 3.4s linear infinite;
+}
+
+/* 一圈几乎看不见的底环，让三个旋转弧有"圆心参照"，不至于空 */
+.neuron::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  border: 1px solid rgba(126, 147, 132, .12);
+}
+
+/* 中心光核：呼吸放大，模拟"算力在烧" */
+.neuron .core {
+  width: 26px; height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #B7C7B4, #6C8172);
+  box-shadow: 0 0 0 6px rgba(126, 147, 132, .12), 0 0 22px rgba(126, 147, 132, .5);
+  animation: corePulse 1.8s ease-in-out infinite;
+}
+@keyframes corePulse {
+  0%, 100% { transform: scale(.86); opacity: .75; }
+  50%      { transform: scale(1.06); opacity: 1; }
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* 绕行的小点：外层容器公转，内部点自身也有一点反向自转，轨迹更自然 */
+.orbit {
+  position: absolute;
+  inset: 0;
+  animation: spin 2.1s linear infinite;
+}
+.orbit i {
+  position: absolute;
+  top: -3px; left: 50%;
+  width: 6px; height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: var(--sage-deep);
+  box-shadow: 0 0 10px rgba(92, 114, 100, .8);
+}
+
+.parse-step {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--ink-2);
+  letter-spacing: .08em;
+  min-height: 20px;
+  /* 文案切换时做一点上下滑 + 淡出 */
+  transition: opacity .22s var(--ease), transform .32s var(--ease);
+}
+.parse-step.out { opacity: 0; transform: translateY(-6px); }
+
+/* 进度细条 */
+.parse-bar {
+  width: 132px; height: 2px;
+  border-radius: 99px;
+  background: rgba(126, 147, 132, .16);
+  overflow: hidden;
+}
+.parse-bar span {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--sage-soft), var(--sage-deep));
+  transition: width .5s var(--ease);
+}
+
+/* ==========================================================================
+   6. 知识卡片
+   ========================================================================== */
+.zone-result { display: none; padding-top: 10px; }
+.zone-result.show { display: block; }
+
+.card {
+  position: relative;
+  padding: 20px 20px 18px;
+  border-radius: var(--radius-card);
+  background: linear-gradient(168deg, #FFFFFF 0%, #FCFCF8 52%, #F8F9F4 100%);
+  box-shadow: var(--shadow-card);
+  border: 1px solid rgba(255, 255, 255, .9);
+  overflow: hidden;
+  /* 初始状态：藏在下方、缩小、透明 —— 等待入场动画 */
+  transform: translateY(64px) scale(.955);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+/* 卡片顶部的一道柔光，增加"纸感" */
+.card::before {
+  content: "";
+  position: absolute;
+  top: -74px; right: -58px;
+  width: 176px; height: 176px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(126, 147, 132, .1), transparent 70%);
+  pointer-events: none;
+}
+
+/* 入场：用三段关键帧模拟弹簧（先冲过头，再回弹，最后落定）
+   比单纯的 ease-out 更有"物理感"，这就是需求里说的 Spring 缓动 */
+.card.enter {
+  animation: cardSpringIn 1.05s cubic-bezier(.2, .9, .3, 1) forwards;
+}
+@keyframes cardSpringIn {
+  0%   { transform: translateY(96px) scale(.94);  opacity: 0; }
+  38%  { transform: translateY(-10px) scale(1.012); opacity: 1; }
+  62%  { transform: translateY(4px) scale(.998); }
+  82%  { transform: translateY(-1.5px) scale(1.001); }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+/* —— 卡片头部：语音转写 —— */
+.card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 11px;
+}
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  color: var(--sage-deep);
+  background: var(--sage-mist);
+  padding: 4px 9px;
+  border-radius: 7px;
+}
+.tag svg { width: 11px; height: 11px; }
+.card-time {
+  margin-left: auto;
+  font-size: 10.5px;
+  color: var(--muted);
+  letter-spacing: .06em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 逐字打印区：光标用 ::after 画，跑到结尾时去掉 .typing 就消失 */
+.transcript {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.85;
+  color: var(--ink-2);
+  letter-spacing: .01em;
+  min-height: 24px;
+}
+.transcript.typing::after {
+  content: "";
+  display: inline-block;
+  width: 1.5px;
+  height: 13px;
+  margin-left: 2px;
+  vertical-align: -2px;
+  background: var(--sage-deep);
+  animation: caretBlink .9s steps(1) infinite;
+}
+@keyframes caretBlink { 50% { opacity: 0; } }
+
+.hr {
+  height: 1px;
+  background: var(--line);
+  margin: 15px 0 16px;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform .7s var(--spring);
+}
+.card.enter .hr { transform: scaleX(1); transition-delay: .5s; }
+
+/* —— 卡片主体：知识点 —— */
+/* 初始高度收成 0：卡片先只显示"语音转写"，等逐字打印结束后再从 0 撑开，
+   视觉上就是"内容被一句话撑开了"，比一上来留一大块空白好很多 */
+.card-body {
+  height: 0;
+  overflow: hidden;
+  transition: height .5s var(--spring);
+}
+/* 撑开之后回到 auto：后续滑块改内容时，高度才能跟着内容自动走 */
+.card-body.expanded { height: auto; }
+.body-inner { opacity: 0; transform: translateY(12px); }
+.body-inner.go {
+  animation: bodyRise .62s var(--spring) forwards;
+}
+@keyframes bodyRise {
+  to { opacity: 1; transform: none; }
+}
+
+.k-title {
+  margin: 0 0 10px;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: .01em;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.k-title::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--line), transparent);
+}
+
+/* —— 内容槽位：每一个都会独立做淡入位移，只有真正变化的那几块会动 —— */
+.slot { transition: opacity .2s var(--ease); }
+.slot[hidden] { display: none; }
+
+.k-def {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.95;
+  color: var(--ink-2);
+  letter-spacing: .012em;
+  text-align: justify;
+}
+.k-def b {
+  color: var(--sage-deep);
+  font-weight: 600;
+  /* 关键词下划一道淡淡的绿，类似手写标注 */
+  background: linear-gradient(180deg, transparent 62%, rgba(126, 147, 132, .22) 62%);
+  padding: 0 1px;
+}
+
+/* 趣味比喻块：浅绿底 + 左侧竖线，视觉上和正文区分开 */
+.analogy {
+  position: relative;
+  margin: 14px 0 0;
+  padding: 12px 14px 12px 15px;
+  border-radius: 13px;
+  background: linear-gradient(120deg, rgba(201, 213, 197, .34), rgba(232, 236, 226, .5));
+  font-size: 13px;
+  line-height: 1.9;
+  color: var(--ink-2);
+  letter-spacing: .01em;
+}
+.analogy::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 12px; bottom: 12px;
+  width: 2.5px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, var(--sage), rgba(126, 147, 132, .1));
+}
+.analogy b { color: var(--sage-deep); font-weight: 600; }
+
+/* 公式：等宽字体 + 细边框，很"专业档" */
+.formula {
+  margin: 14px 0 0;
+  padding: 12px 12px;
+  border-radius: 12px;
+  border: 1px dashed rgba(126, 147, 132, .38);
+  background: rgba(255, 255, 255, .6);
+  font-family: "SF Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;
+  font-size: 11.5px;
+  line-height: 2.1;
+  color: var(--sage-deep);
+  letter-spacing: 0;
+  text-align: center;
+  word-break: break-word;
+}
+
+/* 要点列表 */
+.points {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.points li {
+  position: relative;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--ink-2);
+  letter-spacing: .012em;
+}
+/* 用一个小圆角方块代替圆点，更克制 */
+.points li::before {
+  content: "";
+  position: absolute;
+  left: 2px; top: .62em;
+  width: 6px; height: 6px;
+  border-radius: 2px;
+  background: var(--sage);
+  opacity: .55;
+  transform: rotate(45deg);
+}
+.points li b { color: var(--ink); font-weight: 600; }
+
+/* 补充说明（长篇幅档才出现） */
+.note {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.85;
+  color: var(--muted);
+  letter-spacing: .01em;
+}
+
+/* 单块内容的入场动画 —— 每次文本被替换时重新触发 */
+@keyframes slotIn {
+  from { opacity: 0; transform: translateY(7px); }
+  to   { opacity: 1; transform: none; }
+}
+.slot-in { animation: slotIn .46s var(--spring) both; }
+.slot-in li { animation: slotIn .46s var(--spring) both; }
+.points li:nth-child(2).slot-in { animation-delay: .05s; }
+.points li:nth-child(3).slot-in { animation-delay: .1s; }
+.points li:nth-child(4).slot-in { animation-delay: .15s; }
+
+/* —— 卡片底部状态标签 —— */
+.card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 16px;
+  padding-top: 13px;
+  border-top: 1px solid var(--line);
+}
+.chip {
+  font-size: 10.5px;
+  letter-spacing: .04em;
+  color: var(--sage-deep);
+  background: rgba(126, 147, 132, .09);
+  border-radius: 6px;
+  padding: 3.5px 8px;
+  transition: background .3s, color .3s, transform .4s var(--spring);
+}
+/* 值变化时闪一下，给"我刚改的"一个确认感 */
+.chip.flash {
+  background: rgba(126, 147, 132, .24);
+  transform: translateY(-1.5px);
+}
+
+/* ==========================================================================
+   7. 调节控制区
+   ========================================================================== */
+.controls {
+  margin-top: 18px;
+  padding: 18px 18px 8px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, .62);
+  border: 1px solid rgba(255, 255, 255, .9);
+  box-shadow: 0 14px 34px -26px rgba(58, 74, 62, .4);
+  /* 初始隐藏，卡片落定后整组淡入 */
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity .6s var(--ease) .25s, transform .7s var(--spring) .25s;
+}
+.controls.go { opacity: 1; transform: none; }
+
+.ctrl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.ctrl-head span:first-child {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .14em;
+  color: var(--ink);
+}
+.ctrl-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  color: var(--sage);
+  letter-spacing: .06em;
+}
+.ctrl-live::before {
+  content: "";
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: var(--sage);
+  animation: dotPulse 1.8s ease-in-out infinite;
+}
+
+.slider-row { padding: 11px 0 9px; }
+
+.slider-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.slider-label span {
+  font-size: 13px;
+  color: var(--ink-2);
+  letter-spacing: .04em;
+}
+/* 当前档位文字：换档时做一个小翻转，是"内容真的变了"的提示 */
+.slider-label b {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sage-deep);
+  letter-spacing: .04em;
+  display: inline-block;
+  transition: transform .35s var(--spring), opacity .25s;
+}
+.slider-label b.swap { transform: translateY(-6px) scale(.9); opacity: 0; }
+
+/* —— 原生 range 的美化 —— */
+.range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 26px;
+  background: transparent;
+  cursor: pointer;
+  display: block;
+  /* 用 none 阻止拖动滑块时页面跟着滚 */
+  touch-action: none;
+  /* --p 由 JS 写入（0~100），用于让轨道"左边填色 右边留白" */
+}
+
+/* WebKit：轨道 + 已填充部分 */
+.range::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 99px;
+  background: linear-gradient(
+    to right,
+    var(--sage) 0%,
+    var(--sage) calc(var(--p, 50) * 1%),
+    var(--sage-mist) calc(var(--p, 50) * 1%),
+    var(--sage-mist) 100%
+  );
+}
+/* 滑块圆点：白底 + 绿环 + 投影，按下去会变大一圈 */
+.range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px; height: 20px;
+  margin-top: -7.5px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow:
+    0 0 0 3px rgba(126, 147, 132, .16),
+    0 2px 7px rgba(58, 74, 62, .3);
+  transition: transform .3s var(--spring), box-shadow .3s var(--ease);
+}
+.range:active::-webkit-slider-thumb {
+  transform: scale(1.22);
+  box-shadow:
+    0 0 0 5px rgba(126, 147, 132, .18),
+    0 3px 10px rgba(58, 74, 62, .35);
+}
+
+/* Firefox：轨道的"已填充部分"用单独伪元素实现 */
+.range::-moz-range-track {
+  height: 5px;
+  border-radius: 99px;
+  background: var(--sage-mist);
+}
+.range::-moz-range-progress {
+  height: 5px;
+  border-radius: 99px;
+  background: var(--sage);
+}
+.range::-moz-range-thumb {
+  width: 18px; height: 18px;
+  border: none;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow: 0 0 0 3px rgba(126, 147, 132, .16), 0 2px 7px rgba(58, 74, 62, .3);
+}
+.range:focus-visible { outline: 2px solid rgba(126, 147, 132, .5); outline-offset: 6px; border-radius: 99px; }
+
+/* 刻度文字 */
+.ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: var(--muted);
+  letter-spacing: .04em;
+  margin-top: -2px;
+}
+/* 当前档位对应的刻度高亮 */
+.ticks span { transition: color .3s var(--ease), font-weight .2s; }
+.ticks span.on { color: var(--sage-deep); font-weight: 600; }
+
+/* ==========================================================================
+   8. 延伸阅读 / 知识溯源
+   ========================================================================== */
+.sources {
+  margin-top: 20px;
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity .6s var(--ease) .38s, transform .7s var(--spring) .38s;
+}
+.sources.go { opacity: 1; transform: none; }
+
+.src-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding-left: 2px;
+}
+.src-head h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .14em;
+  color: var(--ink);
+}
+.src-head .line {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--line), transparent);
+}
+
+/* 单条资料：按压时整块轻微缩小 + 底色闪一下，就是需求里的"点击反馈" */
+.source {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  font-family: inherit;
+  border: 0;
+  padding: 13px 13px;
+  margin-bottom: 8px;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, .55);
+  border: 1px solid rgba(255, 255, 255, .85);
+  box-shadow: 0 6px 18px -16px rgba(58, 74, 62, .6);
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform .32s var(--spring), background .25s var(--ease), box-shadow .3s var(--ease);
+}
+.source:active, .source.tap {
+  transform: scale(.972);
+  background: rgba(228, 234, 225, .85);
+}
+/* 点击时从触点位置扩散的一圈水波 */
+.source .halo {
+  position: absolute;
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  background: rgba(126, 147, 132, .35);
+  transform: translate(-50%, -50%) scale(0);
+  pointer-events: none;
+  animation: haloPop .65s ease-out forwards;
+}
+@keyframes haloPop {
+  to { transform: translate(-50%, -50%) scale(26); opacity: 0; }
+}
+
+.src-icon {
+  flex: none;
+  width: 34px; height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(145deg, #E6EDE3, #D2DDD0);
+  color: var(--sage-deep);
+}
+.src-icon svg { width: 16px; height: 16px; }
+.src-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.src-main b {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--ink);
+  letter-spacing: .01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.src-main em {
+  font-style: normal;
+  font-size: 10.5px;
+  color: var(--muted);
+  letter-spacing: .02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.src-arrow {
+  flex: none;
+  color: var(--sage-soft);
+  transition: transform .35s var(--spring), color .25s;
+}
+.source:active .src-arrow { transform: translateX(3px); color: var(--sage-deep); }
+.src-arrow svg { width: 14px; height: 14px; display: block; }
+
+/* ==========================================================================
+   9. Toast
+   ========================================================================== */
+.toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(28px + env(safe-area-inset-bottom));
+  transform: translate(-50%, 16px) scale(.94);
+  z-index: 60;
+  padding: 10px 18px;
+  border-radius: 99px;
+  background: rgba(43, 49, 44, .9);
+  color: #F4F2EC;
+  font-size: 12px;
+  letter-spacing: .03em;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+  transition: opacity .3s var(--ease), transform .45s var(--spring);
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+
+/* ==========================================================================
+   10. 无障碍：尊重系统"减少动态效果"设置
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<!-- ========================= 手机外框 ========================= -->
+<div class="device">
+  <div class="screen">
+
+    <!-- ---------------------- 顶栏 ---------------------- -->
+    <header class="appbar">
+      <div class="brand">
+        <span class="brand-mark"></span>
+        <span>拾知</span>
+      </div>
+      <button class="reset-btn" id="resetBtn" type="button">再录一条</button>
+    </header>
+
+    <!-- ---------------------- 滚动内容 ---------------------- -->
+    <main class="scroll" id="scroll">
+
+      <!-- ============ 舞台一：录音 ============ -->
+      <section class="zone-record" id="zoneRecord">
+
+        <!-- 上方文案：待机版 / 聆听版叠放 -->
+        <div class="record-top">
+          <!-- 待机文案 -->
+          <div class="idle-copy">
+            <p class="eyebrow">Voice to Card</p>
+            <h1 class="big-title">说一段<br />你刚<span>学到</span>的东西</h1>
+          </div>
+          <!-- 聆听文案 -->
+          <div class="listen-copy">
+            <p class="listen-label">正在聆听<span class="dots"><i></i><i></i><i></i></span></p>
+          </div>
+        </div>
+
+        <!-- 麦克风按钮 -->
+        <div class="mic-wrap" id="micWrap">
+          <span class="ripple-host" id="rippleHost"></span>
+          <button class="mic" id="micBtn" type="button" aria-label="点击开始录音">
+            <!-- 麦克风图标（内联 SVG） -->
+            <svg id="micIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="9" y="2.5" width="6" height="11" rx="3" />
+              <path d="M5.5 11a6.5 6.5 0 0 0 13 0" />
+              <line x1="12" y1="17.5" x2="12" y2="21" />
+              <line x1="8.5" y1="21" x2="15.5" y2="21" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- 下方内容：提示语 / 波形面板叠放 -->
+        <div class="record-bottom">
+          <p class="hint" id="hint">点一下开始说 · 演示环境用模拟数据</p>
+
+          <div class="listen-panel">
+            <div class="wave" id="wave"></div>
+            <p class="timer" id="timer">00:00</p>
+            <button class="done-btn" id="doneBtn" type="button">说完了</button>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ============ 舞台二：结果（卡片 + 调节 + 资料） ============ -->
+      <section class="zone-result" id="zoneResult">
+
+        <!-- ---------- 知识卡片 ---------- -->
+        <article class="card" id="card">
+
+          <!-- 语音转写原文 -->
+          <div class="card-top">
+            <span class="tag">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v18M7 8v8M17 6v12M3 11v2M21 10v4" />
+              </svg>
+              语音转写
+            </span>
+            <span class="card-time" id="cardTime">19:42</span>
+          </div>
+
+          <!-- 逐字打印文本 -->
+          <p class="transcript" id="transcript"></p>
+
+          <div class="hr"></div>
+
+          <!-- 知识点主体 -->
+          <div class="card-body" id="cardBody">
+            <div class="body-inner" id="bodyInner">
+              <h2 class="k-title">注意力机制 <span style="font-size:11px;font-weight:500;color:var(--muted);letter-spacing:.06em">Attention</span></h2>
+
+              <!-- 定义：随「专业深度」变化 -->
+              <p class="k-def slot" id="slotDef"></p>
+
+              <!-- 比喻：随「趣味程度」变化，趣味=严谨时隐藏 -->
+              <div class="analogy slot" id="slotAnalogy" hidden></div>
+
+              <!-- 公式：仅「专业深度」=深入 时出现 -->
+              <div class="formula slot" id="slotFormula" hidden></div>
+
+              <!-- 要点：数量随「内容长短」变化 -->
+              <ul class="points" id="slotPoints"></ul>
+
+              <!-- 补充说明：仅「内容长短」=详细 时出现 -->
+              <p class="note slot" id="slotNote" hidden></p>
+            </div>
+          </div>
+
+          <!-- 底部状态标签 -->
+          <div class="card-foot">
+            <span class="chip" id="chipDepth">深度：适中</span>
+            <span class="chip" id="chipFun">趣味：适中</span>
+            <span class="chip" id="chipLen">篇幅：适中</span>
+          </div>
+
+        </article>
+
+        <!-- ---------- 调节控制区 ---------- -->
+        <section class="controls" id="controls">
+          <div class="ctrl-head">
+            <span>内容调节</span>
+            <span class="ctrl-live">AI 实时重写</span>
+          </div>
+
+          <!-- 专业深度 -->
+          <div class="slider-row">
+            <div class="slider-label">
+              <span>专业深度</span>
+              <b id="lblDepth">适中</b>
+            </div>
+            <input class="range" id="rangeDepth" type="range" min="0" max="100" value="50"
+                   aria-label="专业深度" />
+            <div class="ticks" id="ticksDepth">
+              <span>浅显</span><span class="on">适中</span><span>深入</span>
+            </div>
+          </div>
+
+          <!-- 趣味程度 -->
+          <div class="slider-row">
+            <div class="slider-label">
+              <span>趣味程度</span>
+              <b id="lblFun">适中</b>
+            </div>
+            <input class="range" id="rangeFun" type="range" min="0" max="100" value="50"
+                   aria-label="趣味程度" />
+            <div class="ticks" id="ticksFun">
+              <span>严谨</span><span class="on">适中</span><span>有趣</span>
+            </div>
+          </div>
+
+          <!-- 内容长短 -->
+          <div class="slider-row" style="padding-bottom:14px">
+            <div class="slider-label">
+              <span>内容长短</span>
+              <b id="lblLen">适中</b>
+            </div>
+            <input class="range" id="rangeLen" type="range" min="0" max="100" value="50"
+                   aria-label="内容长短" />
+            <div class="ticks" id="ticksLen">
+              <span>精简</span><span class="on">适中</span><span>详细</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- ---------- 延伸阅读 ---------- -->
+        <section class="sources" id="sources">
+          <div class="src-head">
+            <h3>知识溯源</h3>
+            <span class="line"></span>
+          </div>
+          <!-- data 里只放标题，具体在 JS 的 SOURCES 数组里配置 -->
+          <div id="sourceList"></div>
+        </section>
+
+      </section>
+
+    </main>
+
+    <!-- ---------- 解析 Loading 遮罩 ---------- -->
+    <div class="overlay" id="overlay" aria-live="polite">
+      <div class="neuron">
+        <span class="ring ring-1"></span>
+        <span class="ring ring-2"></span>
+        <span class="ring ring-3"></span>
+        <span class="orbit"><i></i></span>
+        <span class="core"></span>
+      </div>
+      <p class="parse-step" id="parseStep">正在识别语音…</p>
+      <div class="parse-bar"><span id="parseBar"></span></div>
+    </div>
+
+    <!-- ---------- Toast ---------- -->
+    <div class="toast" id="toast"></div>
+
+  </div>
+</div>
+
+<script>
+/* ============================================================================
+   拾知 · AI 知识卡片 —— 交互演示脚本
+   ----------------------------------------------------------------------------
+   整体流程（Mock，不接真麦克风）：
+     待机 idle  →（点麦克风）→ 聆听 listening →（点"说完了"）→ 解析 parsing
+                → 展示卡片 card（拖动三个滑块可实时重写内容）
+
+   下面按模块组织，团队分享时可以按顺序讲：
+     §1  内容数据（Mock）
+     §2  工具函数
+     §3  录音 / 声波涟漪 / 波形
+     §4  解析等待
+     §5  卡片入场 + 逐字打印
+     §6  滑块 → 文本重写（核心差异化功能）
+     §7  资料索引点击反馈
+   ========================================================================== */
+
+/* ---------------------------------------------------------------------------
+   §1 内容数据
+   ---------------------------------------------------------------------------
+   每一档文案都是手工写好的，三个维度按"档位"索引（0 / 1 / 2）。
+   为什么要拆成"块"而不是穷举 27 种组合？
+   —— 拆块之后只有 3+3+4+1+1 条文案，维护成本低；
+      而且渲染时只有真正变化的块会做动画，切换更干净。
+   --------------------------------------------------------------------------- */
+
+/* 语音转写原文：卡片顶部会逐字打印出来 */
+const TRANSCRIPT =
+  '注意力机制就是 AI 学会挑重点的那套办法，Transformer 里最关键的部分，' +
+  '靠算权重来决定看哪儿。';
+
+/* 三个维度的档位名称（0 低 / 1 中 / 2 高） */
+const BAND_LABEL = {
+  depth: ['浅显', '适中', '深入'],
+  fun:   ['严谨', '适中', '有趣'],
+  len:   ['精简', '适中', '详细']
+};
+
+const CONTENT = {
+  /* —— 核心定义：随「专业深度」三档切换 —— */
+  defs: [
+    // 0 · 浅显：大白话，零术语
+    '注意力的本质就是<b>挑重点</b>。面前摆一堆信息，脑子不会平均用力，' +
+    '先抓住最要紧的一两个，剩下的先放着。AI 里说的注意力，学的就是这一手。',
+
+    // 1 · 适中：术语 + 人话各一半
+    '模型在处理<b>每一个词</b>时，会动态判断句子里其他词各自有多重要，' +
+    '算出一组<b>权重</b>，再按权重把信息汇总。重要的放大，无关的压下去。',
+
+    // 2 · 深入：直接上 QKV / 多头
+    '输入被映射成 <b>Query / Key / Value</b> 三组向量，用 Q·Kᵀ 打分、' +
+    'Softmax 归一化成权重，最后对 V 加权求和。多头上，表示被切进多个子空间并行计算，' +
+    '再拼接回统一表示。'
+  ],
+
+  /* —— 趣味比喻：随「趣味程度」切换；档位 0 不显示 —— */
+  analogies: [
+    null,
+    // 1 · 适中：一个短比喻，点到为止
+    '打个比方，开会时七八个人同时说话，你的耳朵会自动把发言人调大、把其他人调小。',
+    // 2 · 有趣：长一点、带画面感
+    '像在沸腾的火锅店里，一桌人吵成一锅粥，你还是能一把揪出对面那句「这块给你」。' +
+    '耳朵干的活，其实就是加权求和。AI 把这招学走了，还给它起了个特别正经的名字。'
+  ],
+
+  /* —— 公式：仅「专业深度」= 深入 时出现（手动断行，避免在窄屏被截断） —— */
+  formula: 'Attention(Q, K, V)<br>= softmax( Q·Kᵀ / √dₖ ) · V',
+
+  /* —— 要点：数量随「内容长短」变化（取前 N 条） —— */
+  points: [
+    '<b>相似度决定权重</b>：Q 和每个 K 越像，这个位置分到的注意力越多',
+    '<b>Softmax 归一化</b>：所有位置的权重加起来正好是 1，不会越算越大',
+    '<b>输出是 V 的加权求和</b>：重要的信息被放大，无关的被压到接近 0',
+    '<b>多头并行</b>：不同头盯不同层面，句法、指代、语义各管一摊'
+  ],
+
+  /* —— 补充说明：仅「内容长短」= 详细 时出现 —— */
+  note: '代价是计算量：自注意力的复杂度随序列长度按 O(n²) 增长，' +
+        '这也是长文本处理最常被卡住的地方。'
+};
+
+/* 延伸阅读列表 */
+const SOURCES = [
+  {
+    title: 'Attention Is All You Need',
+    meta: 'Vaswani et al. · 2017 · arXiv:1706.03762',
+    link: 'https://arxiv.org/abs/1706.03762'
+  },
+  {
+    title: 'The Illustrated Transformer',
+    meta: 'Jay Alammar · 图解博客',
+    link: 'https://jalammar.github.io/illustrated-transformer/'
+  },
+  {
+    title: '动手学深度学习 · 10.7 注意力机制',
+    meta: '李沐 等 · 教材章节',
+    link: 'https://zh.d2l.ai/chapter_attention-mechanisms/'
+  },
+  {
+    title: 'CS224n · Lecture 8 Self-Attention',
+    meta: 'Stanford · 课程讲义',
+    link: 'https://web.stanford.edu/class/cs224n/'
+  }
+];
+
+
+/* ---------------------------------------------------------------------------
+   §2 工具函数
+   --------------------------------------------------------------------------- */
+
+const $ = (id) => document.getElementById(id);
+
+/* 数值 → 档位（0 / 1 / 2）
+   三个滑块都用同一套切分：<34 低档，34~66 中档，>=67 高档 */
+function toBand(v) {
+  if (v < 34) return 0;
+  if (v < 67) return 1;
+  return 2;
+}
+
+/* 轻量 Toast */
+let toastTimer = null;
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1700);
+}
+
+/* 时间戳：HH:mm */
+function nowHM() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+
+/* ---------------------------------------------------------------------------
+   §3 录音区：点按动效 + 声波涟漪 + 波形
+   --------------------------------------------------------------------------- */
+
+const zoneRecord = $('zoneRecord');
+const micBtn     = $('micBtn');
+const micWrap    = $('micWrap');
+const rippleHost = $('rippleHost');
+const waveHost   = $('wave');
+const timerEl    = $('timer');
+const scrollEl   = $('scroll');
+
+/* 全局状态机：idle | listening | parsing | card */
+let appState = 'idle';
+
+/* 所有 setTimeout / setInterval 的句柄集中管理，重置时统一清掉，防止串场 */
+let listenTimerId  = null;   // 秒表
+let rippleTimerId  = null;   // 涟漪发生器
+let parseTimerIds  = [];     // 解析阶段的定时器
+
+/* 3.1 生成波形竖条
+   —— 每条随机高度（--peak）、随机速度（--dur）、随机相位（--delay）
+   随机相位让 28 根竖条不会同时起跳，看起来才像真的声波。 */
+(function buildWave() {
+  const COUNT = 26;
+  for (let i = 0; i < COUNT; i++) {
+    const bar = document.createElement('i');
+    bar.style.setProperty('--peak',  (0.25 + Math.random() * 0.72).toFixed(2));
+    bar.style.setProperty('--dur',   (0.62 + Math.random() * 0.55).toFixed(2) + 's');
+    bar.style.setProperty('--delay', (-Math.random() * 1.2).toFixed(2) + 's');
+    waveHost.appendChild(bar);
+  }
+})();
+
+/* 3.2 生成一条声波涟漪
+   —— 每次调用新建一个 <span class="ripple">，
+      动画结束后由 animationend 事件自动把它从 DOM 里删掉，
+      避免节点越堆越多。这就是"点击 → 向外的声波扩散"的实现。 */
+function spawnRipple() {
+  const r = document.createElement('span');
+  r.className = 'ripple';
+  rippleHost.appendChild(r);
+  r.addEventListener('animationend', () => r.remove(), { once: true });
+}
+
+/* 3.3 点一下麦克风的即时反馈：立刻放三条错开时间的涟漪 */
+function burstRipple() {
+  spawnRipple();
+  setTimeout(spawnRipple, 140);
+  setTimeout(spawnRipple, 290);
+}
+
+/* 3.4 开始录音 */
+function startListening() {
+  if (appState !== 'idle') return;
+  appState = 'listening';
+
+  zoneRecord.classList.add('is-listening');
+  micBtn.classList.add('is-listening');
+  micWrap.classList.add('is-listening');
+  micBtn.setAttribute('aria-label', '点击结束录音');
+
+  /* 图标从「麦克风」换成「方块」，暗示现在是停止 */
+  $('micIcon').innerHTML =
+    '<rect x="7" y="7" width="10" height="10" rx="2.6" fill="currentColor" stroke="none"/>';
+
+  /* 点击瞬间三连涟漪 */
+  burstRipple();
+
+  /* 聆听期间持续每 820ms 放一条涟漪，像声波一圈圈荡开 */
+  clearInterval(rippleTimerId);
+  rippleTimerId = setInterval(spawnRipple, 820);
+
+  /* 秒表 */
+  let sec = 0;
+  timerEl.textContent = '00:00';
+  clearInterval(listenTimerId);
+  listenTimerId = setInterval(() => {
+    sec++;
+    timerEl.textContent =
+      String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+    /* 播到 25 秒自动收尾，防止演示时忘了停 */
+    if (sec >= 25) stopListening();
+  }, 1000);
+
+  /* 手机上有震动就震一下，增强"按到了"的实感 */
+  if (navigator.vibrate) navigator.vibrate(12);
+}
+
+/* 3.5 结束录音 → 进入解析 */
+function stopListening() {
+  if (appState !== 'listening') return;
+  appState = 'parsing';
+
+  clearInterval(rippleTimerId);
+  clearInterval(listenTimerId);
+
+  if (navigator.vibrate) navigator.vibrate([8, 40, 8]);
+
+  /* 录音区淡出、缩小（刻意保留 is-listening，避免淡出过程中待机文案又冒出来） */
+  zoneRecord.classList.add('is-leaving');
+  micBtn.classList.remove('is-listening');
+  micWrap.classList.remove('is-listening');
+
+  /* 淡出动画走完（约 500ms）后把录音区真正从布局里移走，
+     否则它仍然占满一屏高度，后面的卡片会被顶到屏幕外 */
+  setTimeout(() => zoneRecord.classList.add('is-gone'), 520);
+
+  /* 遮罩淡入，开始走解析流程 */
+  setTimeout(() => {
+    $('overlay').classList.add('show');
+    runParseSequence();
+  }, 220);
+}
+
+/* 恢复麦克风图标的初始样貌（重置时用） */
+function restoreMicIcon() {
+  $('micIcon').innerHTML =
+    '<rect x="9" y="2.5" width="6" height="11" rx="3" />' +
+    '<path d="M5.5 11a6.5 6.5 0 0 0 13 0" />' +
+    '<line x1="12" y1="17.5" x2="12" y2="21" />' +
+    '<line x1="8.5" y1="21" x2="15.5" y2="21" />';
+}
+
+/* 麦克风按钮：同一次点击在不同状态下含义不同 */
+micBtn.addEventListener('click', () => {
+  if (appState === 'idle')      startListening();
+  else if (appState === 'listening') stopListening();
+});
+
+/* 「说完了」按钮 */
+$('doneBtn').addEventListener('click', stopListening);
+
+
+/* ---------------------------------------------------------------------------
+   §4 解析等待：文案轮播 + 进度条
+   --------------------------------------------------------------------------- */
+
+const PARSE_STEPS = [
+  { text: '正在识别语音…',  progress: 18 },
+  { text: '提取核心概念…',  progress: 46 },
+  { text: '组织知识结构…',  progress: 72 },
+  { text: '生成知识卡片…',  progress: 94 }
+];
+
+function runParseSequence() {
+  const stepEl = $('parseStep');
+  const barEl  = $('parseBar');
+
+  /* 先清掉上一轮可能残留的定时器 */
+  parseTimerIds.forEach(clearTimeout);
+  parseTimerIds = [];
+
+  let i = 0;
+  const stepDelay = 520;   // 每步停留时长
+  const totalSteps = PARSE_STEPS.length;
+
+  function next() {
+    if (i >= totalSteps) return;
+    const s = PARSE_STEPS[i];
+
+    /* 文案先淡出 → 换字 → 再淡入（220ms 是 CSS transition 的时长） */
+    stepEl.classList.add('out');
+    parseTimerIds.push(setTimeout(() => {
+      stepEl.textContent = s.text;
+      stepEl.classList.remove('out');
+    }, 180));
+
+    barEl.style.width = s.progress + '%';
+    i++;
+
+    if (i < totalSteps) {
+      parseTimerIds.push(setTimeout(next, stepDelay));
+    } else {
+      /* 最后一步走完，稍等一下再出卡片，避免"跳" */
+      parseTimerIds.push(setTimeout(() => {
+        $('overlay').classList.remove('show');
+        parseTimerIds.push(setTimeout(showCard, 300));
+      }, stepDelay + 240));
+    }
+  }
+  next();
+}
+
+
+/* ---------------------------------------------------------------------------
+   §5 卡片入场 + 逐字打印
+   --------------------------------------------------------------------------- */
+
+const card       = $('card');
+const bodyInner  = $('bodyInner');
+const controls   = $('controls');
+const sourcesEl  = $('sources');
+const zoneResult = $('zoneResult');
+const transcriptEl = $('transcript');
+
+function showCard() {
+  appState = 'card';
+
+  zoneResult.classList.add('show');
+  scrollEl.scrollTop = 0;
+  $('resetBtn').classList.add('show');
+
+  /* 5.1 卡片从底部弹性滑入。
+     先移除再强制回流，保证每轮都能重新播放动画（否则第二次进来不会动）。 */
+  card.classList.remove('enter');
+  void card.offsetWidth;
+  card.classList.add('enter');
+
+  /* 5.2 逐字打印转写原文 */
+  transcriptEl.textContent = '';
+  typewriter(transcriptEl, TRANSCRIPT, 30, () => {
+    /* 打印完 → 主体撑开并升起 → 控制区 → 资料区，依次错开淡入 */
+    expandCardBody();
+    setTimeout(() => controls.classList.add('go'), 300);
+    setTimeout(() => sourcesEl.classList.add('go'), 460);
+  });
+
+  /* 5.3 首次渲染内容（直接渲染、不做高度动画，卡片入场时高度就是稳定的） */
+  renderAll(false);
+}
+
+/* 逐字打印：每个字间隔 base + 随机抖动，模仿真实打字节奏 */
+function typewriter(el, text, base, done) {
+  el.classList.add('typing');
+  let i = 0;
+
+  (function tick() {
+    if (i >= text.length) {
+      el.classList.remove('typing');
+      done && done();
+      return;
+    }
+    el.textContent += text[i++];
+    /* 标点处稍作停顿，读起来更像句子 */
+    const ch = text[i - 1];
+    const pause = /[，。、；]/.test(ch) ? 170 : base + Math.random() * 45;
+    setTimeout(tick, pause);
+  })();
+}
+
+/* 5.4 把收成 0 的卡片主体撑开
+   —— 高度从 0 过渡到"内容真实高度"，过渡结束后交还给 auto，
+      这样后面拖动滑块改长短时，高度才能自然跟随内容。 */
+function expandCardBody() {
+  const body = $('cardBody');
+  bodyInner.classList.add('go');
+
+  /* 先把高度复位，才能量到内容的真实高度 */
+  body.classList.remove('expanded');
+  body.style.height = '';
+  const target = bodyInner.getBoundingClientRect().height;
+
+  body.style.height = '0px';
+  void body.offsetHeight;              /* 强制回流，让浏览器认可过渡起点 */
+  body.style.height = target + 'px';
+
+  /* 过渡结束后切到 auto，把高度控制权交给内容 */
+  setTimeout(() => {
+    body.classList.add('expanded');
+    body.style.height = '';
+  }, 560);
+}
+
+
+/* ---------------------------------------------------------------------------
+   §6 滑块 → 文本重写（本页的核心差异化交互）
+   ---------------------------------------------------------------------------
+   逻辑分三层：
+     ① 拖动时就更新轨道填充色和档位文字（每帧都响应，手感不拖沓）
+     ② 只有"跨档"时才真正重写文案（避免同一档内来回摩擦导致闪烁）
+     ③ 重写只动变化的块，并对卡片高度做一次平滑过渡
+   --------------------------------------------------------------------------- */
+
+const state = { depth: 50, fun: 50, len: 50 };
+
+/* 三个滑块 id 与 status chip / 刻度组 的对应关系 */
+const SLIDERS = {
+  depth: { range: 'rangeDepth', lbl: 'lblDepth', ticks: 'ticksDepth', chip: 'chipDepth', name: '深度' },
+  fun:   { range: 'rangeFun',   lbl: 'lblFun',   ticks: 'ticksFun',   chip: 'chipFun',   name: '趣味' },
+  len:   { range: 'rangeLen',   lbl: 'lblLen',   ticks: 'ticksLen',   chip: 'chipLen',   name: '篇幅' }
+};
+
+/* 6.1 同步某个滑块的"外观"（填充色 / 档位文字 / 刻度高亮）
+   —— 这一步每次 input 都跑，所以必须轻量，只改 CSS 变量和文字 */
+function paintSlider(key, value) {
+  const cfg = SLIDERS[key];
+  const range = $(cfg.range);
+
+  /* 轨道左侧填色的比例（CSS 里用 var(--p) 读） */
+  range.style.setProperty('--p', value);
+
+  const band = toBand(value);
+
+  /* 档位文字：换档时做个小翻转 */
+  const lbl = $(cfg.lbl);
+  const text = BAND_LABEL[key][band];
+  if (lbl.textContent !== text) {
+    lbl.classList.add('swap');
+    setTimeout(() => {
+      lbl.textContent = text;
+      lbl.classList.remove('swap');
+    }, 130);
+  }
+
+  /* 刻度高亮 */
+  const spans = $(cfg.ticks).children;
+  for (let i = 0; i < spans.length; i++) {
+    spans[i].classList.toggle('on', i === band);
+  }
+
+  /* 底部状态标签 */
+  const chip = $(cfg.chip);
+  const chipText = cfg.name + '：' + text;
+  if (chip.textContent !== chipText) {
+    chip.textContent = chipText;
+    chip.classList.add('flash');
+    setTimeout(() => chip.classList.remove('flash'), 340);
+  }
+
+  return band;
+}
+
+/* 6.2 给某个内容块换内容 —— 换完重播一次入场动画
+   —— 用 innerHTML 比较可以跳过"内容没变"的块，
+      这样拖到同一档时不会无意义地闪一下。 */
+function setSlot(el, html) {
+  if (html === null || html === '') {
+    el.hidden = true;
+    el.innerHTML = '';
+    return;
+  }
+  el.hidden = false;
+  if (el.innerHTML === html) return;   // 内容没变，不重播动画
+
+  el.innerHTML = html;
+  /* 移除 → 强制回流 → 重新加，动画才会从头播 */
+  el.classList.remove('slot-in');
+  void el.offsetWidth;
+  el.classList.add('slot-in');
+}
+
+/* 6.3 卡片高度平滑过渡
+   —— 内容长短变化会让卡片突然长高/变矮，直接跳会很难看。
+      做法：先锁住旧高度 → 换内容 → 下一帧改成新高度 → 过渡结束后恢复 auto。
+      `busy` 标记防止快速拖动时多个过渡互相打架。 */
+let heightBusy = false;
+function withHeightTransition(el, mutate) {
+  if (heightBusy) { mutate(); return; }
+  heightBusy = true;
+
+  const h0 = el.getBoundingClientRect().height;
+  el.style.height = h0 + 'px';
+  el.style.overflow = 'hidden';
+
+  mutate();
+
+  const h1 = el.scrollHeight;
+  requestAnimationFrame(() => { el.style.height = h1 + 'px'; });
+
+  const finish = () => {
+    el.style.height = '';
+    el.style.overflow = '';
+    heightBusy = false;
+  };
+
+  const onEnd = (e) => {
+    if (e.target !== el || e.propertyName !== 'height') return;
+    el.removeEventListener('transitionend', onEnd);
+    finish();
+  };
+  el.addEventListener('transitionend', onEnd);
+
+  /* 兜底：万一 transitionend 没触发（比如标签页后台），400ms 后强制收尾 */
+  setTimeout(() => { if (heightBusy) { el.removeEventListener('transitionend', onEnd); finish(); } }, 420);
+}
+
+/* 6.4 根据三个档位重写卡片全部内容 */
+function renderAll(animateHeight) {
+  const bd = toBand(state.depth);
+  const bf = toBand(state.fun);
+  const bl = toBand(state.len);
+
+  const apply = () => {
+    /* ① 定义：深度决定 —— 永远显示 */
+    setSlot($('slotDef'), CONTENT.defs[bd]);
+
+    /* ② 比喻：趣味 0 档不显示 */
+    setSlot($('slotAnalogy'), CONTENT.analogies[bf]);
+
+    /* ③ 公式：只有"深入"才出现 */
+    setSlot($('slotFormula'), bd === 2 ? CONTENT.formula : '');
+
+    /* ④ 要点：越"详细"显示条数越多（2 / 3 / 4 条） */
+    const count = [2, 3, 4][bl];
+    const list = $('slotPoints');
+    const wanted = CONTENT.points.slice(0, count).map((t) => '<li>' + t + '</li>').join('');
+    if (list.dataset.signature !== wanted) {
+      list.dataset.signature = wanted;
+      list.innerHTML = wanted;
+      /* 给新生成的 li 挂上入场动画（错开一点点，像一条条写出来） */
+      list.classList.remove('slot-in');
+      void list.offsetWidth;
+      list.classList.add('slot-in');
+    }
+
+    /* ⑤ 补充说明：只有"详细"才出现 */
+    setSlot($('slotNote'), bl === 2 ? CONTENT.note : '');
+  };
+
+  if (animateHeight) withHeightTransition($('cardBody'), apply);
+  else apply();
+}
+
+/* 6.5 滑块事件绑定
+   —— input 事件在拖动过程中持续触发，所以：
+      · 外观更新每次都做（便宜）
+      · 文案重写只在档位翻转时做（贵，且有动画） */
+Object.keys(SLIDERS).forEach((key) => {
+  const range = $(SLIDERS[key].range);
+  let lastBand = toBand(Number(range.value));
+
+  /* 初始化轨道颜色 */
+  paintSlider(key, Number(range.value));
+
+  range.addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    state[key] = v;
+
+    /* ① 先更新外观，立刻有反馈 */
+    const band = paintSlider(key, v);
+
+    /* ② 跨档才重写文案 */
+    if (band !== lastBand) {
+      lastBand = band;
+      renderAll(true);
+    }
+  });
+
+  /* 键盘操作（←/→）也会走 input，这里补一次兜底，保证状态同步 */
+  range.addEventListener('change', (e) => {
+    state[key] = Number(e.target.value);
+  });
+});
+
+
+/* ---------------------------------------------------------------------------
+   §7 资料索引：点击反馈
+   --------------------------------------------------------------------------- */
+
+/* 7.1 渲染资料列表 */
+(function buildSources() {
+  const host = $('sourceList');
+
+  const icons = [
+    /* 文档 */
+    '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M10 12h5M10 16h5"/>',
+    /* 链接 */
+    '<path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/>' +
+    '<path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/>',
+    /* 书 */
+    '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 5.5v15"/>',
+    /* 播放 */
+    '<circle cx="12" cy="12" r="9"/><path d="M10 8.5l6 3.5-6 3.5z"/>'
+  ];
+
+  SOURCES.forEach((s, i) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'source';
+    btn.innerHTML =
+      '<span class="src-icon">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" ' +
+        'stroke-linecap="round" stroke-linejoin="round">' + icons[i % icons.length] + '</svg>' +
+      '</span>' +
+      '<span class="src-main">' +
+        '<b></b><em></em>' +
+      '</span>' +
+      '<span class="src-arrow">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+        'stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>' +
+      '</span>';
+
+    /* 用 textContent 填文字，避免标题里的 & 之类被当成 HTML */
+    btn.querySelector('b').textContent = s.title;
+    btn.querySelector('em').textContent = s.meta;
+
+    /* 7.2 点击反馈
+       —— 三件事同时发生：
+          a) 整块缩到 97%（CSS 的 :active 已有，这里补一个 .tap 让鼠标点击也有效果）
+          b) 从点击坐标扩散一圈水波
+          c) 底部弹一个 Toast，模拟"正在打开" */
+    btn.addEventListener('click', (ev) => {
+      btn.classList.add('tap');
+      setTimeout(() => btn.classList.remove('tap'), 220);
+
+      /* 水波圆心 = 点击位置相对按钮的坐标 */
+      const rect = btn.getBoundingClientRect();
+      const halo = document.createElement('span');
+      halo.className = 'halo';
+      halo.style.left = (ev.clientX - rect.left) + 'px';
+      halo.style.top  = (ev.clientY - rect.top) + 'px';
+      btn.appendChild(halo);
+      halo.addEventListener('animationend', () => halo.remove(), { once: true });
+
+      if (navigator.vibrate) navigator.vibrate(6);
+      toast('正在打开「' + s.title + '」· 演示占位');
+    });
+
+    host.appendChild(btn);
+  });
+})();
+
+
+/* ---------------------------------------------------------------------------
+   §8 重置：回到待机态
+   --------------------------------------------------------------------------- */
+$('resetBtn').addEventListener('click', () => {
+  if (appState === 'parsing') return;
+
+  appState = 'idle';
+
+  /* 清掉所有进行中的定时器 */
+  clearInterval(listenTimerId);
+  clearInterval(rippleTimerId);
+  parseTimerIds.forEach(clearTimeout);
+  parseTimerIds = [];
+
+  /* 卡片态的元素复位 */
+  zoneResult.classList.remove('show');
+  card.classList.remove('enter');
+  bodyInner.classList.remove('go');
+  $('cardBody').classList.remove('expanded');
+  $('cardBody').style.height = '';
+  controls.classList.remove('go');
+  sourcesEl.classList.remove('go');
+  transcriptEl.textContent = '';
+  transcriptEl.classList.remove('typing');
+
+  /* 清掉要点列表的缓存签名，下次进来能重新播放逐条入场动画 */
+  $('slotPoints').dataset.signature = '';
+
+  /* 遮罩复位 */
+  $('overlay').classList.remove('show');
+  $('parseBar').style.width = '0%';
+  $('parseStep').textContent = '正在识别语音…';
+  $('parseStep').classList.remove('out');
+
+  /* 录音区复位：三个状态类都要摘掉，否则会停在"聆听中"的样子 */
+  zoneRecord.classList.remove('is-leaving', 'is-gone', 'is-listening');
+  $('resetBtn').classList.remove('show');
+  micBtn.classList.remove('is-listening');
+  micWrap.classList.remove('is-listening');
+  micBtn.setAttribute('aria-label', '点击开始录音');
+  restoreMicIcon();
+  timerEl.textContent = '00:00';
+
+  /* 滑块回到中档 */
+  ['depth', 'fun', 'len'].forEach((k) => {
+    const r = $(SLIDERS[k].range);
+    r.value = 50;
+    state[k] = 50;
+    paintSlider(k, 50);
+  });
+
+  /* 重新播一次涟漪，作为一个"回来啦"的过渡 */
+  scrollEl.scrollTop = 0;
+  setTimeout(burstRipple, 120);
+});
+
+
+/* ---------------------------------------------------------------------------
+   §9 演示辅助
+   --------------------------------------------------------------------------- */
+
+/* 卡片时间戳 */
+$('cardTime').textContent = nowHM();
+
+/* 页面载入后轻点一下涟漪，提示"这里可以点" */
+window.addEventListener('load', () => {
+  setTimeout(burstRipple, 500);
+});
+
+/* 空格键也能开始 / 结束录音，方便在电脑上演示 */
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && !/INPUT|BUTTON|TEXTAREA/.test(document.activeElement.tagName)) {
+    e.preventDefault();
+    if (appState === 'idle') startListening();
+    else if (appState === 'listening') stopListening();
+  }
+});
+</script>
+</body>
+</html>

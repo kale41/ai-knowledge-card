@@ -1,0 +1,28 @@
+# ---- 系统 ----
+.DS_Store
+Thumbs.db
+desktop.ini
+ehthumbs.db
+
+# ---- 编辑器 ----
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ---- 依赖 / 构建（本仓库其实是零依赖，留着以防以后加工具链）----
+node_modules/
+dist/
+build/
+.cache/
+
+# ---- 日志 ----
+*.log
+npm-debug.log*
+yarn-error.log*
+
+# ---- 本地临时文件 ----
+*.local
+.tmp/
+tmp/

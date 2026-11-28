@@ -7,6 +7,15 @@
 > 纯前端 Mock 演示：不调用真麦克风、不请求任何接口，所有文案都是预先写好的。
 > 目的是把**交互与动效方案**先跑通，给产品 / 设计 / 前端对齐用。
 
+## 两个入口
+
+| 页面 | 给谁看 | 说明 |
+| --- | --- | --- |
+| `index.html` | 自己调、直接演示 | 就是那个手机界面本身 |
+| `guide.html` | **发给组员 / 客户** | 左边一句话说明 + 三步上手，右边直接把真页面嵌进去，能点 |
+
+分享给别人时发 `guide.html` 的链接就行，对方不用看代码、不用懂技术，点开就知道怎么玩。
+
 ---
 
 ## 预览
@@ -142,9 +151,11 @@ async function startListening() {
 
 ```
 .
-├── index.html                      # 全部内容都在这一个文件里
+├── index.html                      # 演示页，全部内容都在这一个文件里
+├── guide.html                      # 分享页：说明 + 内嵌演示，发给组员用这个
 ├── screenshots/                    # README 用的状态截图
 ├── .github/workflows/pages.yml     # 推上去自动部署 GitHub Pages
+├── preview.cmd                     # Windows 双击打开演示（没关联 .html 时用）
 ├── push-to-github.ps1              # 一键建远程并推送（Windows）
 ├── LICENSE
 └── README.md

@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#F7F5EF" />
+<title>拾知 · AI 知识卡片｜演示说明</title>
+<meta name="description" content="语音录入 → AI 解析 → 知识卡片，三个滑块实时调专业深度、趣味程度和篇幅长短。可直接上手试。" />
+
+<style>
+/* ==========================================================================
+   说明页（guide.html）
+   —— 给组员看的入口页：左边讲清楚是什么、怎么玩，右边直接嵌真页面可以点。
+   配色 / 圆角 / 缓动跟 index.html 保持一致，两页放一起不像两套东西。
+   ========================================================================== */
+:root {
+  --cream:     #F7F5EF;
+  --cream-2:   #FCFBF7;
+  --sage:      #7E9384;
+  --sage-deep: #5C7264;
+  --sage-soft: #B9C6B8;
+  --sage-mist: #E4EAE1;
+  --ink:       #2B312C;
+  --ink-2:     #4B534C;
+  --muted:     #8C948C;
+  --line:      rgba(43, 49, 44, .09);
+  --spring:    cubic-bezier(.22, 1, .36, 1);
+  --ease:      cubic-bezier(.4, 0, .2, 1);
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC",
+               "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  color: var(--ink);
+  background:
+    radial-gradient(110% 70% at 8% 0%,   #EFF2EA 0%, transparent 52%),
+    radial-gradient(90% 60% at 96% 100%, #F2EEE4 0%, transparent 52%),
+    #EFEDE6;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------------------------------------------------------------- 布局 */
+.wrap {
+  min-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(28px, 6vw, 96px);
+  padding: clamp(24px, 5vw, 56px);
+}
+
+/* ---------------------------------------------------------------- 左边说明 */
+.intro {
+  width: min(430px, 100%);
+  animation: fadeUp .8s var(--spring) both;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 20px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .26em;
+  color: var(--sage);
+  text-transform: uppercase;
+}
+.eyebrow::before {
+  content: "";
+  width: 22px; height: 1px;
+  background: var(--sage-soft);
+}
+
+h1 {
+  margin: 0 0 18px;
+  font-size: clamp(26px, 3.4vw, 34px);
+  line-height: 1.45;
+  font-weight: 650;
+  letter-spacing: .01em;
+}
+h1 em {
+  font-style: normal;
+  color: var(--sage-deep);
+  background: linear-gradient(180deg, transparent 64%, rgba(126, 147, 132, .24) 64%);
+  padding: 0 2px;
+}
+
+.lead {
+  margin: 0 0 30px;
+  font-size: 14.5px;
+  line-height: 1.95;
+  color: var(--ink-2);
+  letter-spacing: .012em;
+}
+
+/* 三步：细线连接的小圆点，不用大卡片，保持轻 */
+.steps {
+  margin: 0 0 30px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  position: relative;
+}
+.steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+.steps .n {
+  flex: none;
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--sage-deep);
+  background: var(--sage-mist);
+  margin-top: 1px;
+}
+.steps b { color: var(--ink); font-weight: 600; }
+
+/* 能力标签 */
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 30px;
+}
+.tags span {
+  font-size: 11.5px;
+  letter-spacing: .04em;
+  color: var(--sage-deep);
+  background: rgba(126, 147, 132, .1);
+  border-radius: 7px;
+  padding: 5px 10px;
+}
+
+/* 底部链接 */
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+.links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--ink);
+  text-decoration: none;
+  padding: 9px 15px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, .7);
+  border: 1px solid rgba(255, 255, 255, .95);
+  box-shadow: 0 8px 20px -16px rgba(58, 74, 62, .8);
+  transition: transform .35s var(--spring), background .25s, box-shadow .3s;
+}
+.links a:hover { transform: translateY(-1.5px); background: #fff; }
+.links a:active { transform: scale(.97); }
+.links svg { width: 13px; height: 13px; color: var(--sage); }
+
+/* ---------------------------------------------------------------- 右边演示 */
+.stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  animation: fadeUp .9s var(--spring) .1s both;
+  flex: none;
+}
+
+.phone {
+  position: relative;
+  width: 392px;
+  height: min(844px, calc(100dvh - 120px));
+  border-radius: 46px;
+  overflow: hidden;
+  background: var(--cream-2);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, .7) inset,
+    0 0 0 9px #EAE7DE,
+    0 0 0 10px rgba(43, 49, 44, .06),
+    0 44px 90px -34px rgba(44, 56, 47, .55);
+}
+.phone iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: var(--cream-2);
+}
+
+.stage-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: .04em;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.stage-hint b { color: var(--sage-deep); font-weight: 600; }
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(18px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* 「展开说明」按钮：只有手机端出现，默认先藏起来
+   —— 注意要写在下面的媒体查询之前，否则同优先级会把手机端的 display 覆盖回去 */
+.more-btn { display: none; }
+
+/* ---------------------------------------------------------------- 平板 */
+@media (max-width: 1080px) {
+  .wrap { gap: 36px; padding: 32px; }
+  .phone { width: 360px; }
+}
+
+/* ---------------------------------------------------------------- 手机 */
+/* 窄屏改成上下结构：上面一条简短说明（可折叠掉细节），下面 iframe 铺满
+   —— 手机上最重要的就是"能玩"，说明占太多屏反而挡事 */
+@media (max-width: 860px) {
+  body { overflow: hidden; }
+
+  .wrap {
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 0;
+    padding: 0;
+    height: 100dvh;
+    align-items: stretch;
+  }
+
+  .intro {
+    width: auto;
+    padding: calc(18px + env(safe-area-inset-top)) 20px 16px;
+    flex: none;
+  }
+  .eyebrow { margin-bottom: 10px; font-size: 10px; letter-spacing: .2em; }
+  h1 { font-size: 19px; line-height: 1.5; margin-bottom: 8px; }
+  .lead { font-size: 12.5px; line-height: 1.75; margin-bottom: 0; }
+
+  /* 手机上把步骤、标签、链接都收起来，需要时再看 */
+  .steps, .tags, .links { display: none; }
+  .intro.more .steps,
+  .intro.more .tags { display: flex; margin-top: 14px; margin-bottom: 0; }
+  .intro.more .lead { display: none; }
+
+  .more-btn {
+    display: inline-block;
+    margin-top: 10px;
+    font-size: 11.5px;
+    color: var(--sage);
+    background: none;
+    border: 0;
+    padding: 0;
+    font-family: inherit;
+    cursor: pointer;
+    letter-spacing: .04em;
+  }
+
+  .stage {
+    flex: 1;
+    min-height: 0;
+    gap: 0;
+    animation: none;
+  }
+  .phone {
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+    box-shadow: none;
+    flex: 1;
+  }
+  .stage-hint { display: none; }
+}
+
+/* 桌面端才需要的"展开说明"按钮 —— 已经挪到上面定义了 */
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<div class="wrap">
+
+  <!-- ======================= 左：说明 ======================= -->
+  <section class="intro" id="intro">
+    <p class="eyebrow">Voice to Card</p>
+
+    <h1>说一段话<br />变成一张<em>能调</em>的知识卡片</h1>
+
+    <p class="lead">
+      对着手机讲一段刚学到的内容，AI 把它整理成结构化卡片。
+      下面三个滑块能实时改写同一张卡片的<strong>专业深度</strong>、<strong>趣味程度</strong>和<strong>篇幅</strong>，
+      浅显版讲人话，深入版直接上公式。
+    </p>
+
+    <ol class="steps">
+      <li><span class="n">1</span><span>点手机里的<b>麦克风</b>，会有一圈圈声波荡开，波形开始跳</span></li>
+      <li><span class="n">2</span><span>点<b>「说完了」</b>，等两秒 AI 解析动画</span></li>
+      <li><span class="n">3</span><span>卡片弹出来以后，<b>拖三个滑块</b>看文案怎么变</span></li>
+    </ol>
+
+    <div class="tags">
+      <span>声波涟漪</span>
+      <span>波形跳动</span>
+      <span>Spring 入场</span>
+      <span>逐字打印</span>
+      <span>三档实时改写</span>
+      <span>高度平滑过渡</span>
+      <span>知识溯源</span>
+    </div>
+
+    <div class="links">
+      <a href="https://github.com/kale41/ai-knowledge-card" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 .5C5.7.5.6 5.6.6 11.9c0 5 3.2 9.2 7.7 10.7.6.1.8-.2.8-.5v-2c-3.1.7-3.7-1.4-3.7-1.4-.5-1.3-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 1.1.1 1.7 1.1 1.7 1.1 1 1.7 2.6 1.2 3.2.9.1-.7.4-1.2.7-1.5-2.5-.3-5.1-1.2-5.1-5.5 0-1.2.4-2.2 1.1-3-.1-.3-.5-1.4.1-2.9 0 0 1-.3 3.1 1.1a10.7 10.7 0 0 1 5.6 0c2.1-1.4 3.1-1.1 3.1-1.1.6 1.5.2 2.6.1 2.9.7.8 1.1 1.8 1.1 3 0 4.3-2.6 5.2-5.1 5.5.4.3.7 1 .7 2v2.9c0 .3.2.6.8.5a11.4 11.4 0 0 0 7.7-10.7C23.4 5.6 18.3.5 12 .5z"/>
+        </svg>
+        源码仓库
+      </a>
+      <a href="index.html" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M14 3h7v7M21 3l-9 9M10 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-5"/>
+        </svg>
+        单独打开演示
+      </a>
+    </div>
+
+    <button class="more-btn" type="button" id="moreBtn">展开说明</button>
+  </section>
+
+  <!-- ======================= 右：真页面 ======================= -->
+  <section class="stage">
+    <div class="phone">
+      <!-- 直接内嵌 index.html，鼠标键盘都能操作，不是截图 -->
+      <iframe src="index.html" title="AI 知识卡片交互演示" loading="eager"></iframe>
+    </div>
+    <p class="stage-hint">不是截图 · <b>可以直接点</b></p>
+  </section>
+
+</div>
+
+<script>
+/* 手机上默认只显示标题，点「展开说明」才把步骤和标签放出来 */
+const moreBtn = document.getElementById('moreBtn');
+const intro = document.getElementById('intro');
+
+moreBtn.addEventListener('click', () => {
+  const open = intro.classList.toggle('more');
+  moreBtn.textContent = open ? '收起' : '展开说明';
+});
+</script>
+
+</body>
+</html>

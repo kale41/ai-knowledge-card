@@ -34,6 +34,10 @@ npx serve .
 python -m http.server 8080
 ```
 
+> **Windows 上双击 index.html 没反应？**
+> 多半是系统没有给 `.html` 关联默认程序。双击同目录的 `preview.cmd` 就行，
+> 它会自己找 Edge / Chrome 打开，不用改系统设置。
+
 ### 在手机上看
 
 1. 电脑跑 `npx serve .`，假设地址是 `http://192.168.1.5:3000`

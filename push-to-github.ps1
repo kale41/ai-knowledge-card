@@ -18,23 +18,31 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# ---------- 1. 找 git：优先用 GitHub Desktop 自带的，其次用 PATH 里的 ----------
+# ---------- 1. 找 git ----------
+# 优先用 PATH 里的；找不到再去找 GitHub Desktop 自带的那个。
+# 注意：GitHub Desktop 的安装目录里带用户名（不同机器不一样），
+# 所以这里只做动态扫描，不写死任何绝对路径。
 function Resolve-Git {
-  $candidates = @(
-    "C:\ProgramData\86175\GitHubDesktop\app-3.7.1\resources\app\git\cmd\git.exe"
-  )
-  # GitHub Desktop 升级后版本号会变，这里动态扫一遍
-  $gdRoot = "C:\ProgramData\86175\GitHubDesktop"
-  if (Test-Path $gdRoot) {
-    Get-ChildItem $gdRoot -Directory -Filter "app-*" -ErrorAction SilentlyContinue |
-      ForEach-Object {
-        $candidates += (Join-Path $_.FullName "resources\app\git\cmd\git.exe")
-      }
-  }
-  foreach ($c in $candidates) { if (Test-Path $c) { return $c } }
-
   $onPath = Get-Command git -ErrorAction SilentlyContinue
   if ($onPath) { return $onPath.Source }
+
+  $roots = @()
+  foreach ($base in @($env:ProgramData, $env:LOCALAPPDATA)) {
+    if (-not $base) { continue }
+    $roots += (Join-Path $base "GitHubDesktop")
+    # 有些安装器会把它放到 <ProgramData>\<用户名>\GitHubDesktop
+    foreach ($dir in (Get-ChildItem $base -Directory -ErrorAction SilentlyContinue)) {
+      $roots += (Join-Path $dir.FullName "GitHubDesktop")
+    }
+  }
+
+  foreach ($root in $roots) {
+    if (-not (Test-Path $root)) { continue }
+    foreach ($app in (Get-ChildItem $root -Directory -Filter "app-*" -ErrorAction SilentlyContinue)) {
+      $exe = Join-Path $app.FullName "resources\app\git\cmd\git.exe"
+      if (Test-Path $exe) { return $exe }
+    }
+  }
 
   throw "没找到 git。装一个 https://git-scm.com/download/win 再跑这个脚本。"
 }
@@ -100,7 +108,7 @@ Write-Host "推送中..." -ForegroundColor Cyan
 
 if ($LASTEXITCODE -eq 0) {
   Write-Host ""
-  Write-Host "推送完成 🎉" -ForegroundColor Green
+  Write-Host "推送完成" -ForegroundColor Green
   Write-Host ""
   Write-Host "想开在线演示的话：" -ForegroundColor Cyan
   Write-Host "  仓库 Settings → Pages → Source 选 GitHub Actions"

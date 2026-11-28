@@ -1,5 +1,9 @@
 # 拾知 · AI 知识卡片（高保真交互演示）
 
+> **在线地址**
+> - 演示页：https://kale41.github.io/ai-knowledge-card/
+> - 分享页（发给组员用这个）：https://kale41.github.io/ai-knowledge-card/guide.html
+
 一个**单文件**的移动端交互演示页面：语音录入 → AI 解析 → 生成知识卡片 → 用三个滑块实时调节卡片的**专业深度 / 趣味程度 / 内容长短** → 底部延伸阅读。
 
 不需要构建、不需要依赖、不需要联网。双击 `index.html` 就能跑。
